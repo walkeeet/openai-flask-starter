@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Bot</title>
+    <title>AI Chat Assistant</title>
     <link
       rel="stylesheet"
       href="{{ url_for('static', filename='styles/custom.css') }}"
@@ -12,59 +12,538 @@
       rel="stylesheet"
       href="https://unpkg.com/biings-ds@1.60.8/build/bds.css"
     />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
+    />
   </head>
   <body class="ready sticky">
     <main>
       <section class="content">
         <div class="container is-max-desktop">
-          <h1 class="title is-family-secondary is-size-2-mobile">
-            OpenAI Flask Starter
-          </h1>
-          <p class="subtitle is-family-secondary is-size-5-mobile">
-            A simple starter project to build a chatbot using OpenAI and Flask. Developed by <a href="https://dbr.ai">dbr.ai</a>.
-          </p>
-          <br />
-          <form
-            class="box is-raised has-background-white-bis is-large is-marginless"
-          >
-            <div class="columns is-gapless is-multiline">
-              <div class="column is-12">
-                <div class="field">
-                  <label for="compact1" class="label"
-                    >Ask the bot anything you want.</label
-                  >
+          <!-- 头部区域 -->
+          <div class="hero-section has-text-centered mb-6">
+            <div class="chat-icon mb-4">
+              <i class="fas fa-robot has-text-primary" style="font-size: 3rem;"></i>
+            </div>
+            <h1 class="title is-family-secondary is-size-2-mobile has-text-weight-bold">
+              AI 智能助手
+            </h1>
+            <p class="subtitle is-family-secondary is-size-5-mobile has-text-grey">
+              基于 OpenAI 的智能对话系统
+            </p>
+          </div>
+          
+          <!-- 聊天容器 -->
+          <div class="chat-container">
+            <!-- 聊天历史区域 -->
+            <div class="chat-messages" id="chat-messages">
+              <div class="welcome-message has-text-centered p-4">
+                <div class="welcome-icon mb-3">
+                  <i class="fas fa-comments has-text-primary" style="font-size: 2rem;"></i>
+                </div>
+                <h3 class="subtitle is-5 has-text-grey">开始与 AI 助手对话</h3>
+                <p class="has-text-grey-light">输入你的问题，我会尽力帮助你解答</p>
+              </div>
+              <div id="chat-container">
+                <!-- 聊天记录将在这里显示 -->
+              </div>
+              <div id="typing-indicator" class="typing-indicator" style="display: none;">
+                <div class="typing-dots">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+                <span class="has-text-grey">AI 正在思考中</span>
+              </div>
+            </div>
+            
+            <!-- 输入区域 -->
+            <div class="chat-input-area">
+              <div class="field has-addons">
+                <div class="control is-expanded">
                   <input
                     id="user-input"
-                    class="input is-primary"
+                    class="input is-medium"
                     type="text"
-                    placeholder="Type your message here"
+                    placeholder="输入你的问题..."
+                    autocomplete="off"
                   />
+                </div>
+                <div class="control">
+                  <button 
+                    type="button" 
+                    class="button is-primary is-medium"
+                    onclick="getBotResponse()"
+                    id="send-button"
+                  >
+                    <span class="icon">
+                      <i class="fas fa-paper-plane"></i>
+                    </span>
+                    <span>发送</span>
+                  </button>
+                </div>
+              </div>
+              
+              <!-- 控制按钮 -->
+              <div class="field is-grouped is-grouped-centered mt-3">
+                <div class="control">
+                  <button class="button is-small is-outlined is-danger" onclick="clearConversation()">
+                    <span class="icon is-small">
+                      <i class="fas fa-trash"></i>
+                    </span>
+                    <span>清空对话</span>
+                  </button>
                 </div>
               </div>
             </div>
-
-            <button class="button is-primary" onclick="getBotResponse()">
-              Send
-            </button>
-          </form>
-
-          <div id="response-box"></div>
+          </div>
         </div>
       </section>
     </main>
     <script>
+      // 对话历史数组
+      let conversationHistory = [];
+      
+      // 页面加载时从 localStorage 恢复对话历史
+      window.onload = function() {
+        const savedHistory = localStorage.getItem('conversationHistory');
+        if (savedHistory) {
+          conversationHistory = JSON.parse(savedHistory);
+          // 隐藏欢迎消息
+          const welcomeMessage = document.querySelector('.welcome-message');
+          if (welcomeMessage && conversationHistory.length > 0) {
+            welcomeMessage.style.display = 'none';
+          }
+          displayConversationHistory();
+        }
+      };
+      
+      // 保存对话历史到 localStorage
+      function saveConversationHistory() {
+        localStorage.setItem('conversationHistory', JSON.stringify(conversationHistory));
+      }
+      
+      // 显示对话历史
+      function displayConversationHistory() {
+        const chatContainer = document.getElementById('chat-container');
+        chatContainer.innerHTML = '';
+        
+        // 隐藏欢迎消息如果有对话历史
+        const welcomeMessage = document.querySelector('.welcome-message');
+        if (welcomeMessage) {
+          welcomeMessage.style.display = conversationHistory.length > 0 ? 'none' : 'block';
+        }
+        
+        conversationHistory.forEach((message, index) => {
+          const messageDiv = document.createElement('div');
+          messageDiv.className = `message ${message.role === 'user' ? 'user-message' : 'ai-message'}`;
+          
+          if (message.role === 'user') {
+            messageDiv.innerHTML = `
+              <div class="message-content">
+                <div class="message-bubble user-bubble">
+                  ${escapeHtml(message.content)}
+                </div>
+              </div>
+            `;
+          } else {
+            messageDiv.innerHTML = `
+              <div class="message-avatar">
+                <i class="fas fa-robot has-text-primary"></i>
+              </div>
+              <div class="message-content">
+                <div class="message-bubble ai-bubble">
+                  ${escapeHtml(message.content)}
+                </div>
+              </div>
+            `;
+          }
+          
+          chatContainer.appendChild(messageDiv);
+        });
+        
+        scrollToBottom();
+      }
+      
+      // HTML转义函数
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+      
+      // 滚动到底部
+      function scrollToBottom() {
+        const chatMessages = document.getElementById('chat-messages');
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+      
+      // 获取AI回复
       function getBotResponse() {
-        const userInput = document.getElementById("user-input").value;
+        const userInput = document.getElementById("user-input").value.trim();
+        if (!userInput) return;
+        
+        // 隐藏欢迎消息
+        const welcomeMessage = document.querySelector('.welcome-message');
+        if (welcomeMessage) {
+          welcomeMessage.style.display = 'none';
+        }
+        
+        // 添加用户消息到对话历史
+        conversationHistory.push({ role: "user", content: userInput });
+        displayConversationHistory();
+        
+        // 清空输入框并禁用发送按钮
+        document.getElementById("user-input").value = "";
+        const sendButton = document.getElementById("send-button");
+        sendButton.classList.add('is-loading');
+        sendButton.disabled = true;
+        
+        // 显示输入指示器
+        document.getElementById("typing-indicator").style.display = "flex";
+        scrollToBottom();
+        
+        // 发送到后端
         fetch("/get_response", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_input: userInput }),
+          body: JSON.stringify({ 
+            user_input: userInput,
+            conversation_history: conversationHistory
+          }),
         })
           .then((response) => response.json())
           .then((data) => {
-            document.getElementById("response-box").innerHTML = data.response;
+            // 隐藏输入指示器
+            document.getElementById("typing-indicator").style.display = "none";
+            
+            // 重新启用发送按钮
+            sendButton.classList.remove('is-loading');
+            sendButton.disabled = false;
+            
+            // 添加AI回复到对话历史
+            conversationHistory.push({ role: "assistant", content: data.response });
+            displayConversationHistory();
+            saveConversationHistory();
+          })
+          .catch((error) => {
+            console.error("Error:", error);
+            document.getElementById("typing-indicator").style.display = "none";
+            sendButton.classList.remove('is-loading');
+            sendButton.disabled = false;
+            
+            // 显示错误消息
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'message ai-message';
+            errorDiv.innerHTML = `
+              <div class="message-avatar">
+                <i class="fas fa-exclamation-triangle has-text-danger"></i>
+              </div>
+              <div class="message-content">
+                <div class="message-bubble ai-bubble error-bubble">
+                  抱歉，获取回复失败，请重试
+                </div>
+              </div>
+            `;
+            document.getElementById('chat-container').appendChild(errorDiv);
+            scrollToBottom();
           });
       }
+      
+      // 清空对话
+      function clearConversation() {
+        if (confirm("确定要清空对话历史吗？")) {
+          conversationHistory = [];
+          localStorage.removeItem('conversationHistory');
+          displayConversationHistory();
+          
+          // 显示欢迎消息
+          const welcomeMessage = document.querySelector('.welcome-message');
+          if (welcomeMessage) {
+            welcomeMessage.style.display = 'block';
+          }
+        }
+      }
+      
+      // 回车发送消息
+      document.getElementById("user-input").addEventListener("keypress", function(event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          getBotResponse();
+        }
+      });
+      
+      // 输入框聚焦效果
+      document.getElementById("user-input").addEventListener("focus", function() {
+        this.parentElement.classList.add('is-focused');
+      });
+      
+      document.getElementById("user-input").addEventListener("blur", function() {
+        this.parentElement.classList.remove('is-focused');
+      });
     </script>
+    
+    <style>
+      /* 全局样式 */
+      body {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      }
+      
+      .hero-section {
+        padding: 2rem 0;
+      }
+      
+      .chat-icon {
+        animation: bounce 2s infinite;
+      }
+      
+      @keyframes bounce {
+        0%, 20%, 50%, 80%, 100% {
+          transform: translateY(0);
+        }
+        40% {
+          transform: translateY(-10px);
+        }
+        60% {
+          transform: translateY(-5px);
+        }
+      }
+      
+      /* 聊天容器 */
+      .chat-container {
+        background: rgba(255, 255, 255, 0.95);
+        border-radius: 20px;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        backdrop-filter: blur(10px);
+        overflow: hidden;
+        max-width: 800px;
+        margin: 0 auto;
+      }
+      
+      .chat-messages {
+        height: 500px;
+        overflow-y: auto;
+        padding: 20px;
+        background: #f8f9fa;
+      }
+      
+      /* 欢迎消息 */
+      .welcome-message {
+        background: white;
+        border-radius: 15px;
+        margin: 20px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      }
+      
+      .welcome-icon {
+        animation: pulse 2s infinite;
+      }
+      
+      @keyframes pulse {
+        0% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.05);
+        }
+        100% {
+          transform: scale(1);
+        }
+      }
+      
+      /* 消息样式 */
+      .message {
+        margin-bottom: 20px;
+        display: flex;
+        align-items: flex-start;
+        animation: fadeInUp 0.3s ease-out;
+      }
+      
+      @keyframes fadeInUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      
+      .user-message {
+        justify-content: flex-end;
+      }
+      
+      .ai-message {
+        justify-content: flex-start;
+      }
+      
+      .message-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        flex-shrink: 0;
+      }
+      
+      .user-message .message-avatar {
+        display: none;
+      }
+      
+      .message-content {
+        max-width: 70%;
+      }
+      
+      .message-bubble {
+        padding: 14px 18px;
+        border-radius: 20px;
+        word-wrap: break-word;
+        line-height: 1.5;
+        font-size: 15px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        transition: transform 0.2s ease;
+      }
+      
+      .message-bubble:hover {
+        transform: translateY(-2px);
+      }
+      
+      .user-bubble {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-bottom-right-radius: 5px;
+        margin-left: auto;
+      }
+      
+      .ai-bubble {
+        background: white;
+        color: #333;
+        border-bottom-left-radius: 5px;
+        border: 1px solid #e9ecef;
+      }
+      
+      .error-bubble {
+        background: #fee;
+        color: #c33;
+        border-color: #fcc;
+      }
+      
+      /* 输入区域 */
+      .chat-input-area {
+        padding: 20px;
+        background: white;
+        border-top: 1px solid #e9ecef;
+      }
+      
+      .chat-input-area .input {
+        border-radius: 25px !important;
+        border: 2px solid #e9ecef;
+        transition: all 0.3s ease;
+        font-size: 15px;
+      }
+      
+      .chat-input-area .input:focus {
+        border-color: #667eea;
+        box-shadow: 0 0 0 0.125em rgba(102, 126, 234, 0.25);
+      }
+      
+      .chat-input-area .button {
+        border-radius: 25px !important;
+        transition: all 0.3s ease;
+      }
+      
+      .chat-input-area .button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+      }
+      
+      /* 打字指示器 */
+      .typing-indicator {
+        display: flex;
+        align-items: center;
+        padding: 15px 20px;
+        animation: fadeIn 0.3s ease;
+      }
+      
+      @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      
+      .typing-dots {
+        display: flex;
+        margin-right: 10px;
+      }
+      
+      .typing-dots span {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #667eea;
+        margin: 0 2px;
+        animation: typing 1.4s infinite ease-in-out;
+      }
+      
+      .typing-dots span:nth-child(1) {
+        animation-delay: -0.32s;
+      }
+      
+      .typing-dots span:nth-child(2) {
+        animation-delay: -0.16s;
+      }
+      
+      @keyframes typing {
+        0%, 80%, 100% {
+          transform: scale(0.8);
+          opacity: 0.5;
+        }
+        40% {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
+      
+      /* 滚动条样式 */
+      .chat-messages::-webkit-scrollbar {
+        width: 6px;
+      }
+      
+      .chat-messages::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 10px;
+      }
+      
+      .chat-messages::-webkit-scrollbar-thumb {
+        background: #667eea;
+        border-radius: 10px;
+      }
+      
+      .chat-messages::-webkit-scrollbar-thumb:hover {
+        background: #5a67d8;
+      }
+      
+      /* 响应式设计 */
+      @media (max-width: 768px) {
+        .chat-messages {
+          height: 400px;
+        }
+        
+        .message-content {
+          max-width: 85%;
+        }
+        
+        .hero-section {
+          padding: 1rem 0;
+        }
+      }
+    </style>
   </body>
 </html>
